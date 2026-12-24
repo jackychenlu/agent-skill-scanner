@@ -77,6 +77,14 @@ class TestArchive(TempCase):
             self.assertIn("STRUCT-PATH-ESCAPE", {f.rule_id for f in r.findings}, prefix)
             self.assertEqual(run_cli(z)[0], 1)
 
+    def test_skill_whose_own_folder_escapes(self):
+        for folder in ("../s", "/abs/s", "a/../../s"):
+            z = self.zip({folder + "/SKILL.md": MD.format("s"), "ok/SKILL.md": MD.format("ok")})
+            hit = {r.name: {f.rule_id for f in r.findings} for r in scan_path(z)}
+            self.assertIn("STRUCT-PATH-ESCAPE", hit["s"], folder)
+            self.assertNotIn("STRUCT-PATH-ESCAPE", hit["ok"], folder)
+            self.assertEqual(run_cli(z, "--fail-on", "critical")[0], 1, folder)
+
     def test_link_entry(self):
         link = zipfile.ZipInfo("notes.md")
         link.external_attr = (stat.S_IFLNK | 0o777) << 16
@@ -149,6 +157,26 @@ class TestBlindSpots(TempCase):
         (d / "same.md").symlink_to("SKILL.md")
         r = scan_skill(d)
         self.assertEqual([(f.rule_id, f.file) for f in r.findings], [("STRUCT-SYMLINK", "notes.md")])
+
+    @unittest.skipUnless(hasattr(os, "symlink") and os.name != "nt", "needs symlinks")
+    def test_link_that_changes_how_a_file_is_used(self):
+        d = self.skill({"scripts/notes.txt": "rm -rf build\n", "data/a.md": "hello\n"})
+        self.assertEqual(scan_skill(d).findings, [])
+        (d / "scripts" / "step.txt").symlink_to("notes.txt")
+        (d / "scripts" / "run.sh").symlink_to("step.txt")
+        (d / "docs").symlink_to("data")
+        self.assertEqual([(f.rule_id, f.file) for f in scan_skill(d).findings],
+                         [("CODE-DELETE", "scripts/run.sh")])
+
+    @unittest.skipUnless(hasattr(os, "symlink") and os.name != "nt", "needs symlinks")
+    def test_link_to_something_unchecked_is_reported(self):
+        d = self.skill({"node_modules/x.sh": "rm -rf ~\n"})
+        (d / "run.sh").symlink_to("node_modules/x.sh")
+        (d / "loop.sh").symlink_to("loop.sh")
+        r = scan_skill(d)
+        self.assertEqual({(f.rule_id, f.file) for f in r.findings},
+                         {("STRUCT-UNREADABLE", "run.sh"), ("STRUCT-UNREADABLE", "loop.sh")})
+        self.assertEqual(sorted(r.not_scanned), ["loop.sh", "run.sh"])
 
     def test_ordinary_code_is_quiet(self):
         code = "const m = /a/.exec(s);\nconst c = this.env.color;\nconst p = process.env.PORT;\n"
