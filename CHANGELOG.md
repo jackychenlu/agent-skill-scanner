@@ -9,7 +9,9 @@
 - Files that used to be skipped in silence are now checked (extensionless
   scripts, PowerShell, batch, Ruby, Perl, PHP, Lua, JSON/YAML, UTF-16) or
   reported as not checked (over 2 MB, unreadable, unknown binaries).
-- Symlinks are no longer followed; one that leaves the skill is a finding.
+- Symlinks are no longer followed out of the skill; one that leaves it is a
+  finding. A link that gives a file another type (`run.sh -> notes.txt`) is
+  checked as that type.
 - Fixed misses: `eval("...")`, `rm -fr`, `rm -r -f`, `bash <(curl ...)`,
   `iwr | iex`, `base64 -d | sh`, `Path.unlink()`.
 - Fixed false alarms: `regex.exec(...)` and properties named `.env`

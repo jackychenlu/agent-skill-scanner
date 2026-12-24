@@ -311,7 +311,7 @@ class _Entry:
     rel: str                          # path relative to the skill, "/" separated
     size: int
     read: Callable[[], bytes | None]
-    link: str | None = None           # symlink target; links are never followed
+    link: str | None = None           # symlink target; never followed out of the skill
 
 
 def _dir_entries(skill_dir: Path) -> list[_Entry]:
@@ -323,6 +323,10 @@ def _dir_entries(skill_dir: Path) -> list[_Entry]:
             path = Path(root) / fname
             rel = path.relative_to(skill_dir).as_posix()
             if path.is_symlink():
+                target = Path(os.path.realpath(path))
+                if (target.is_dir() and target.is_relative_to(skill_dir)
+                        and not any(names for _, _, names in os.walk(target))):
+                    continue          # a folder without files; nothing to check
                 entries.append(_Entry(rel, 0, lambda: None, os.readlink(path)))
                 continue
             try:
@@ -453,6 +457,37 @@ def _leaves_skill(rel: str, target: str) -> bool:
     return joined == ".." or joined.startswith("../")
 
 
+def _escape_finding(rel: str) -> Finding:
+    return Finding("STRUCT-PATH-ESCAPE", "critical",
+                   "壓縮檔路徑會解到目錄外 (archive entry escapes the target directory)",
+                   rel, None, rel, _hash(rel))
+
+
+def _scan_alias(e: _Entry, by_rel: dict[str, _Entry],
+                findings: list[Finding], not_scanned: list[str]) -> None:
+    """A link inside the skill decides how its target is used: run.sh -> notes.txt
+    runs what was only checked as data. Check the target under the link's name too."""
+    target, seen = e, {e.rel}
+    while target.link is not None:
+        rel = posixpath.normpath(posixpath.join(
+            posixpath.dirname(target.rel), target.link.replace("\\", "/")))
+        if _leaves_skill(target.rel, target.link):
+            return                    # that link has its own finding
+        if rel == "." or any(r.startswith(rel + "/") for r in by_rel):
+            return                    # a directory; its files are checked where they are
+        if rel in seen or rel not in by_rel:
+            not_scanned.append(e.rel)
+            findings.append(Finding(
+                "STRUCT-UNREADABLE", "medium",
+                "符號連結指到沒有檢查的檔案 (link to a file that was NOT checked)",
+                e.rel, None, f"-> {e.link}", _hash(e.link)))
+            return
+        seen.add(rel)
+        target = by_rel[rel]
+    if posixpath.splitext(target.rel)[1].lower() != posixpath.splitext(e.rel)[1].lower():
+        _scan_entry(_Entry(e.rel, target.size, target.read), findings, not_scanned)
+
+
 def _scan_entry(e: _Entry, findings: list[Finding], not_scanned: list[str]) -> None:
     suffix = posixpath.splitext(e.rel)[1].lower()
 
@@ -466,9 +501,7 @@ def _scan_entry(e: _Entry, findings: list[Finding], not_scanned: list[str]) -> N
                 f"-> {e.link}", _hash(e.link))
         return
     if _leaves_skill("x", e.rel):
-        add("STRUCT-PATH-ESCAPE", "critical",
-            "壓縮檔路徑會解到目錄外 (archive entry escapes the target directory)",
-            e.rel, _hash(e.rel))
+        findings.append(_escape_finding(e.rel))
     if suffix in MEDIA_SUFFIXES:
         not_scanned.append(e.rel)
         return
@@ -545,6 +578,8 @@ def _scan_entries(name: str, path: str, entries: list[_Entry]) -> SkillReport:
 
     for e in entries:
         _scan_entry(e, findings, not_scanned)
+        if e.link is not None:
+            _scan_alias(e, by_rel, findings, not_scanned)
 
     # De-duplicate identical (rule, file, line) hits.
     seen: set[tuple] = set()
@@ -584,8 +619,13 @@ def scan_archive(path: Path) -> list[SkillReport]:
             prefix = root + "/" if root else ""
             own = [_Entry(e.rel[len(prefix):], e.size, e.read, e.link)
                    for e in entries if e.rel.startswith(prefix)]
-            reports.append(_scan_entries(posixpath.basename(root) or path.stem,
-                                         f"{path}!/{root}", own))
+            report = _scan_entries(posixpath.basename(root) or path.stem, f"{path}!/{root}", own)
+            # Inside the skill the paths look fine; judge them as stored in the archive.
+            if root and _leaves_skill("x", prefix + "x"):
+                report.findings.insert(0, _escape_finding(prefix + "SKILL.md"))
+                report.score = _score(report.findings)
+                report.level = _level(report.score)
+            reports.append(report)
         # Entries that would land outside belong to no skill; still report them.
         escaping = [e for e in entries if _leaves_skill("x", e.rel)
                     and not any(e.rel.startswith(r + "/") if r else True for r in roots)]
