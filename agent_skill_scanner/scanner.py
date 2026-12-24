@@ -323,6 +323,10 @@ def _dir_entries(skill_dir: Path) -> list[_Entry]:
             path = Path(root) / fname
             rel = path.relative_to(skill_dir).as_posix()
             if path.is_symlink():
+                target = Path(os.path.realpath(path))
+                if (target.is_dir() and target.is_relative_to(skill_dir)
+                        and not any(names for _, _, names in os.walk(target))):
+                    continue          # a folder without files; nothing to check
                 entries.append(_Entry(rel, 0, lambda: None, os.readlink(path)))
                 continue
             try:

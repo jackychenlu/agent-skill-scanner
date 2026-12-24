@@ -165,6 +165,8 @@ class TestBlindSpots(TempCase):
         (d / "scripts" / "step.txt").symlink_to("notes.txt")
         (d / "scripts" / "run.sh").symlink_to("step.txt")
         (d / "docs").symlink_to("data")
+        (d / "empty" / "inner").mkdir(parents=True)
+        (d / "nothing").symlink_to("empty")
         self.assertEqual([(f.rule_id, f.file) for f in scan_skill(d).findings],
                          [("CODE-DELETE", "scripts/run.sh")])
 
