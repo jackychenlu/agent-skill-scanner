@@ -1,12 +1,23 @@
-# agent-skill-scanner
+<div align="center">
 
-安裝 agent skill 之前，先掃一遍。
+<h1>agent-skill-scanner 🔎</h1>
 
-Agent skills（`SKILL.md` + scripts/references）正在快速流行，很多人一鍵
-`npx skills add` 就裝。但 skill 本質上是給 AI agent 的指示加程式碼：
-它可以叫 agent 讀你的 `.env`、把資料送到外部、跳過確認、甚至下載遠端
-程式碼執行。這個工具在安裝前靜態掃描 skill 資料夾，找出可疑指示與危險
-程式碼，給出 0–100 風險分數與逐條報告，讓你決定要不要裝。
+<p align="center">
+  <img src="https://img.shields.io/badge/python-3.10%2B-3776ab?style=for-the-badge" alt="python: 3.10+">
+  <img src="https://img.shields.io/badge/%E7%9B%B8%E4%BE%9D%E5%A5%97%E4%BB%B6-%E6%B2%92%E6%9C%89-2c7a4b?style=for-the-badge" alt="相依套件: 沒有">
+  <img src="https://img.shields.io/badge/%E9%80%A3%E7%B6%B2-%E4%B8%8D%E6%9C%83-1c2620?style=for-the-badge" alt="連網: 不會">
+  <img src="https://img.shields.io/badge/%E6%8E%88%E6%AC%8A-MIT-30363d?style=for-the-badge" alt="授權: MIT">
+</p>
+
+安裝 agent skill <b>之前，先掃一遍</b>。
+
+<br>
+
+![掃描附的可疑範例：風險 100 分，逐條列出規則、檔案、行號和那一行的內容](docs/scan-suspicious.png)
+
+</div>
+
+Agent skills（`SKILL.md` + scripts/references）正在快速流行，很多人一鍵 `npx skills add` 就裝。但 skill 本質上是給 AI agent 的指示加程式碼：它可以叫 agent 讀你的 `.env`、把資料送到外部、跳過確認、甚至下載遠端程式碼執行。這個工具在安裝前靜態掃描 skill 資料夾，找出可疑指示與危險程式碼，給出 0–100 風險分數與逐條報告，讓你決定要不要裝。
 
 > English summary: a zero-dependency, read-only static scanner for agent
 > skills. It checks SKILL.md/references for credential-reading, exfiltration,
@@ -15,17 +26,40 @@ Agent skills（`SKILL.md` + scripts/references）正在快速流行，很多人�
 > obfuscation. Outputs a 0–100 risk score, text or JSON report, and CI-friendly
 > exit codes. It never executes scanned code and never touches the network.
 
-## 安裝
+## 功能特色 🎯
 
-零第三方相依，Python 3.10+ 即可，clone 後直接跑：
+- [x] **指示和程式都看**：`SKILL.md`、references，以及十多種程式語言的檔案
+- [x] **0–100 風險分數**，每一條都寫出規則、檔案和行號
+- [x] **資料夾或壓縮檔**都能掃，`.zip`、`.skill` 不用先解開
+- [x] **看過的不再吵**：存成已接受清單，更新時只看新增的部分
+- [x] **看語境**：文件單獨提到 token 不會報警，「never reads credentials」這類聲明也會豁免
+- [x] **文字或 JSON 報告**，結束代碼可以接 CI
+- [x] **只讀不執行**：不跑被掃描的程式、不連網、沒有第三方相依
+
+## 沒問題的 skill 長這樣 📺
+
+![掃描附的乾淨範例：風險 0 分，沒有發現](docs/scan-clean.png)
+
+兩張圖用的都是 [examples](examples/) 裡的範例，可疑的那個標示為測試用。
+
+## 環境需求 📦
+
+| 需要 | 用途 |
+| :-- | :-- |
+| Python 3.10 以上 | 執行掃描，不用裝其他套件 |
+| git | 只有下載這個 repo 時會用到 |
+
+## 快速開始 🚀
 
 ```bash
 git clone https://github.com/jackychenlu/agent-skill-scanner.git
 cd agent-skill-scanner
-python3 -m agent_skill_scanner <skill-資料夾>
+python3 -m agent_skill_scanner examples/suspicious-skill
 ```
 
-## 用法
+看得到結果之後，把路徑換成你要安裝的 skill。
+
+## 用法 🎮
 
 ```bash
 # 掃單一 skill
@@ -65,7 +99,23 @@ code 只算新的發現，報告會寫另外有幾項已接受。更新 skill �
 `examples/` 裡有一個乾淨 skill 與一個（明顯標示測試用）可疑 skill，
 可以直接拿來試。
 
-## 掃什麼
+## 運作方式 🧭
+
+```mermaid
+flowchart LR
+    A["skill 資料夾<br>或壓縮檔"] --> B["指示層<br>SKILL.md、references"]
+    A --> C["程式層<br>Python、shell、JS …"]
+    A --> D["結構層<br>授權、二進位檔、連結"]
+    B --> E["每條發現<br>規則、檔案、行號"]
+    C --> E
+    D --> E
+    L["已接受清單"] -.->|"略過看過的"| E
+    E --> F["風險分數 0–100"]
+    F --> G["文字或 JSON 報告"]
+    F --> H["結束代碼<br>給 CI 用"]
+```
+
+## 掃什麼 🔍
 
 **指示層**（SKILL.md 與 references/*.md）
 
@@ -116,13 +166,19 @@ Lua，以及任何以 `#!` 開頭的檔案）
 規則刻意要求「語境」：文件單獨提到 token 一詞不會報警，要配合讀取/傳送
 動詞才命中；「never reads credentials」這類安全聲明也會豁免。
 
-## 評分
+## 評分 📊
 
 每條發現依嚴重度加權（info 1、low 5、medium 12、high 25、critical 40），
-同一規則重複命中遞減，總分封頂 100。等級：0–14 low、15–39 medium、
-40–69 high、70–100 critical。
+同一規則重複命中遞減，總分封頂 100。
 
-## 限制
+| 分數 | 等級 |
+| :-- | :-- |
+| 0–14 | low |
+| 15–39 | medium |
+| 40–69 | high |
+| 70–100 | critical |
+
+## 限制 ⚠️
 
 - 這是**靜態**掃描：只能找出可疑跡象，**低分不保證安全**，高分也可能是
   誤報（例如正當需要網路的 skill）。安裝前請人工審查高風險項目。
@@ -130,12 +186,31 @@ Lua，以及任何以 `#!` 開頭的檔案）
   壓縮檔解到磁碟上（唯一會寫的檔案是你用 `--write-baseline` 指定的那一個）。
 - 規則以英文與繁中常見寫法為主，其他語言或刻意混淆的指示可能漏報。
 
-## 測試
+## 常見問題 🤔
+
+### ❓ 分數很低，就可以放心裝嗎？
+
+不一定。它只找得出可疑的跡象，裝之前還是要自己看過內容。
+
+### ❓ 正常的 skill 也被扣很多分
+
+正當的 skill 也可能需要連網或刪暫存檔。看過報告、確認沒問題後，用 `--write-baseline` 存成已接受清單。
+
+### ❓ 它回傳 2，不是 0 也不是 1
+
+表示沒掃成：路徑不存在、找不到 `SKILL.md`、壓縮檔壞掉或太大，或讀不了已接受清單。
+
+## 開發 🛠️
 
 ```bash
 python3 -m unittest discover -s tests
 ```
 
-## License
+## 相關專案 🧰
 
-MIT © jackychenlu。同作者系列：[godot-idle-mcp](https://github.com/jackychenlu/godot-idle-mcp)。
+- [agent-skills-reference](https://github.com/jackychenlu/agent-skills-reference)：684 個常見 skill 的出處和授權。
+- [godot-idle-mcp](https://github.com/jackychenlu/godot-idle-mcp)：讓 AI agent 操作 Godot 的 MCP 伺服器。
+
+## 授權 📝
+
+MIT © jackychenlu，見 [LICENSE](LICENSE)。
