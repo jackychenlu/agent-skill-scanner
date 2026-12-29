@@ -9,6 +9,8 @@
   <img src="https://img.shields.io/badge/%E6%8E%88%E6%AC%8A-MIT-30363d?style=for-the-badge" alt="授權: MIT">
 </p>
 
+<h3><a href="README.en.md">English</a> | 繁體中文</h3>
+
 安裝 agent skill <b>之前，先掃一遍</b>。
 
 <br>
@@ -18,13 +20,6 @@
 </div>
 
 Agent skills（`SKILL.md` + scripts/references）正在快速流行，很多人一鍵 `npx skills add` 就裝。但 skill 本質上是給 AI agent 的指示加程式碼：它可以叫 agent 讀你的 `.env`、把資料送到外部、跳過確認、甚至下載遠端程式碼執行。這個工具在安裝前靜態掃描 skill 資料夾，找出可疑指示與危險程式碼，給出 0–100 風險分數與逐條報告，讓你決定要不要裝。
-
-> English summary: a zero-dependency, read-only static scanner for agent
-> skills. It checks SKILL.md/references for credential-reading, exfiltration,
-> confirmation-skipping, hidden instructions and remote-code execution, and
-> scripts for network calls, subprocess/eval, credential paths, deletion and
-> obfuscation. Outputs a 0–100 risk score, text or JSON report, and CI-friendly
-> exit codes. It never executes scanned code and never touches the network.
 
 ## 功能特色 🎯
 
